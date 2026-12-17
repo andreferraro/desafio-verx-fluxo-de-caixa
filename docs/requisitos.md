@@ -4,10 +4,10 @@
 
 | Domínio | Capacidade de negócio | Responsabilidade e fonte de verdade |
 |---|---|---|
-| Lançamentos | Registrar e consultar movimentos de caixa do lojista | Aceita créditos e débitos e responde pelo histórico dos registros. É dono de `ledger_entries` e `ledger_outbox`. |
-| Consolidado | Consultar movimentação e saldo do dia | Mantém uma projeção para leitura, recebe eventos versionados, deduplica e agrega. É dono de `projection_inbox` e `daily_totals`. |
+| Lançamentos | Registrar e consultar movimentos de caixa do lojista | Aceita créditos e débitos e responde pelo histórico dos registros. Mantém `ledger_entries` e `ledger_outbox`. |
+| Consolidado | Consultar movimentação e saldo do dia | Recebe os eventos e mantém os totais por dia em `daily_totals`. A tabela `projection_inbox` registra os IDs já aplicados. |
 
-Cada domínio acessa seu próprio banco. O lojista usa um cliente HTTP.
+Cada domínio acessa seu próprio banco.
 
 ## Funcionais e regras de negócio
 
@@ -20,9 +20,9 @@ Cada domínio acessa seu próprio banco. O lojista usa um cliente HTTP.
 Premissas adotadas:
 
 - **Moeda:** BRL. Valores são inteiros em centavos, enviados e devolvidos como strings. Débitos têm valor positivo no contrato e são subtraídos no cálculo. Saldo pode ficar negativo.
-- **Data:** o cliente envia a data civil da operação no calendário do lojista (`AAAA-MM-DD`, 2000 a 2099). A data informada determina o dia do saldo. `createdAt` é o momento UTC em que se registrou a movimentação.
+- **Data:** o cliente envia a data civil da operação no calendário do lojista (`AAAA-MM-DD`, 2000 a 2099). `createdAt` registra em UTC quando a API gravou o movimento.
 - **Saldo:** abertura = soma líquida dos dias anteriores já projetados; fechamento = abertura + créditos do dia - débitos do dia. A base começa em zero. Dia sem movimento carrega o saldo anterior. Lançamento retroativo afeta o dia informado e os saldos posteriores assim que é projetado.
-- **Histórico:** a API acrescenta registros, sem editar ou apagar movimentos. A projeção é eventual; `lastProjectedAt` é a atualização mais recente entre os dias projetados até a data consultada. A completude exige conciliação; `null` indica ausência de registros projetados até essa data.
+- **Histórico:** os lançamentos são imutáveis. A projeção é eventual; `lastProjectedAt` é a atualização mais recente entre os dias projetados até a data consultada. A completude exige conciliação; `null` indica ausência de registros projetados até essa data.
 
 ## Não funcionais
 
@@ -41,6 +41,6 @@ Premissas adotadas:
 | `GET /v1/merchants/:merchantId/entries?date=AAAA-MM-DD` · porta 8081 | Bearer. Opcional: `limit` (1 a 100; padrão 25) e `after` (cursor UUID da resposta anterior). | 200, `{items, nextAfter}`, em ordem de identificador. Escritas concorrentes podem alterar o conjunto entre páginas. |
 | `GET /v1/merchants/:merchantId/daily-balances/:date` · porta 8082 | Bearer e data no caminho. | 200, `merchantId`, `businessDate`, `currency`, `consistency` (`EVENTUAL`), `creditsMinor`, `debitsMinor`, `netMinor`, `openingBalanceMinor`, `closingBalanceMinor`, `entryCount` (string), `lastProjectedAt` (UTC ou `null`). |
 
-Erros retornam `{code, message, requestId}`: 400 para entrada inválida; 401 para credencial ausente/inválida; 403 para escopo de lojista incorreto; 409 para conflito de chave; 413 para corpo acima do limite; 415 para tipo de conteúdo diferente de JSON; 503 para falha temporária de armazenamento detectada. Em falha ambígua no POST, repita com a **mesma** chave e os mesmos dados.
+Erros retornam `{code, message, requestId}`: 400 para entrada inválida; 401 para credencial ausente/inválida; 403 para escopo de lojista incorreto; 409 para conflito de chave; 413 para corpo acima do limite; 415 para formato ou codificação de conteúdo incompatível; 503 para falha temporária de armazenamento detectada. Em falha ambígua no POST, repita com a **mesma** chave e os mesmos dados.
 
 **Contrato interno v1.** O relay envia `POST /internal/v1/entries` com `eventId` (ID do lançamento), `merchantId`, `businessDate`, `direction`, `amountMinor` e `version: 1`. O Consolidado responde 204 após o commit ou se aquele identificador já foi processado. A credencial interna pertence ao relay.

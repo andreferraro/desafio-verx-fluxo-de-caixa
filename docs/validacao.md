@@ -8,7 +8,7 @@ Use Bash, SDK .NET 10 e Docker Compose v2. Para o teste de carga, instale o [k6]
 dotnet test test/FluxoCaixa.Tests --filter Category=Unit
 ```
 
-Para a carga, use um projeto Compose novo, com as portas 8081 e 8082 livres. Rode a carga:
+Para a carga, use um projeto Compose novo e deixe livres as portas 8081 e 8082:
 
 ```sh
 docker compose -p fluxo-caixa-validacao up -d --build --wait
@@ -16,7 +16,7 @@ k6 run test/carga.js
 docker compose -p fluxo-caixa-validacao down -v
 ```
 
-A carga prepara 180 dias com um crédito e um débito por dia. Durante 20 s, envia 50 consultas/s e 5 créditos/s numa data própria. As respostas dos dias anteriores devem coincidir com os valores da massa. No dia com escrita, saldo e contagem devem corresponder a um estado válido da projeção, que precisa avançar durante o teste e convergir para o valor exato. Use `k6 run -e LOAD_SECONDS=30 test/carga.js` para variar a janela. O teste reprova se o k6 descartar iterações.
+O teste prepara 180 dias de histórico. O [RNF-02](requisitos.md#não-funcionais) descreve a carga e os critérios. O teste também falha se o k6 descartar iterações.
 
 A integração usa dois bancos descartáveis. As portas dos bancos ficam em loopback e os testes limpam tabelas em bancos cujo nome termina em `_test`.
 
@@ -42,8 +42,8 @@ docker compose -f compose.yaml -f test/compose.integration.yaml -p fluxo-caixa-i
 | RF-02 | Consulta por data, paginação e isolamento por lojista. |
 | RF-03 | Valores exatos, saldo em dia sem movimento, retroatividade e deduplicação concorrente. |
 | RNF-01 | Encerramento do processo HTTP do Consolidado durante novos registros, retorno com o saldo correto e reenvio após perda de resposta. A simulação de restauração repõe uma projeção antiga e confere o efeito do reenvio por ID e por saldo. |
-| RNF-02 | 1.000 consultas em 20 s, 0% de perda no ensaio local com k6 2.4.0. As 100 escritas foram aceitas; a projeção avançou durante a carga e convergiu para R$ 1.375,00. |
+| RNF-02 | 1.000 consultas em 20 s, 0% de perda e p95 de 2,35 ms no ensaio local com k6 2.4.0. As 100 escritas foram aceitas; a projeção avançou durante a carga e convergiu para R$ 1.375,00. |
 | RNF-03 | Autenticação e isolamento locais, incluindo a credencial interna. JWT e mTLS corporativos exigem validação no alvo. |
 | RNF-04 | Prontidão, métricas, reservas concorrentes e retomada de reserva expirada. |
 
-**Ambiente verificado:** SDK .NET 10.0.405 e PostgreSQL 17.12 nativo. Passaram 3 testes unitários e 8 de integração no xUnit, incluindo os cenários HTTP. O exemplo do README retornou R$ 75,00. A configuração do Compose passou na validação. A inicialização em contêineres e os testes na AWS ficam para os respectivos ambientes.
+**Ambiente verificado:** SDK .NET 10.0.405 e PostgreSQL 17.12 nativo. Passaram 3 testes unitários e 8 de integração no xUnit, incluindo os cenários HTTP. O exemplo do README retornou R$ 75,00. O Compose passou na validação de configuração. A execução em contêineres e os testes na AWS seguem pendentes.

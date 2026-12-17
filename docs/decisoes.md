@@ -2,7 +2,7 @@
 
 ## ADR-01 · Lançamentos e Consolidado independentes
 
-**Contexto.** O lojista precisa registrar movimentos durante uma queda do Consolidado (RNF-01). A gravação também precisa sobreviver a uma interrupção entre a confirmação do lançamento e a atualização do saldo.
+**Contexto.** O registro precisa continuar se o Consolidado cair (RNF-01). Se houver uma falha após o commit, o movimento ainda precisa chegar ao saldo.
 
 **Decisão.** Lançamentos confirma o movimento e o item da outbox na mesma transação. Um relay entrega o evento depois. O Consolidado aplica cada ID uma vez, com inbox e totais na mesma transação. Cada serviço acessa seu próprio banco.
 
@@ -16,7 +16,7 @@
 
 **Decisão.** C# no .NET 10 LTS, APIs mínimas do ASP.NET Core e SQL parametrizado com Npgsql. PostgreSQL garante atomicidade e unicidade. A API representa centavos como strings; o banco usa `bigint` para valores individuais e `numeric` para totais.
 
-**Alternativas.** Controllers organizam APIs com mais rotas. Um ORM facilita operações centradas em entidades. Aqui, APIs mínimas reduzem a estrutura inicial, e o SQL direto deixa explícitos o conflito de chave, os bloqueios e a transação.
+**Alternativas.** Controllers e ORM são opções para uma API maior. Aqui, as rotas cabem em APIs mínimas e o SQL direto deixa visíveis a transação, a chave única e a reserva dos eventos.
 
 **Consequência.** A equipe mantém o schema e as consultas diretamente. Os testes com PostgreSQL conferem o efeito das transações e a precisão dos totais.
 
@@ -34,8 +34,8 @@
 
 **Contexto.** A arquitetura precisa separar o acesso do lojista da entrega interna de eventos (RNF-03). A execução local precisa ser reproduzível em uma máquina de avaliação.
 
-**Decisão.** No alvo, o gateway valida acesso público com OAuth2/JWT; as APIs conferem o vínculo com o lojista e o listener privado verifica o certificado do relay por mTLS. As APIs rodam em duas zonas e cada domínio usa RDS Multi-AZ. Localmente, o Compose usa portas restritas à máquina e credenciais de demonstração.
+**Decisão.** No alvo, o gateway valida acesso público com OAuth2/JWT; as APIs conferem o vínculo com o lojista e o listener privado verifica o certificado do relay por mTLS. Localmente, o Compose usa portas restritas à máquina e credenciais de demonstração.
 
-**Alternativas.** Encerrar a autorização no gateway deixaria o vínculo com o lojista fora da API. Reproduzir toda a infraestrutura corporativa na execução local exigiria credenciais e serviços externos para testar a regra de caixa.
+**Alternativas.** Concentrar a autorização no gateway levaria para a borda a regra que vincula o usuário ao lojista. Reproduzir toda a infraestrutura corporativa na execução local exigiria credenciais e serviços externos para testar a regra de caixa.
 
-**Consequência.** O teste local verifica isolamento, contratos e recuperação da aplicação. A validação do JWT, do mTLS e da disponibilidade entre zonas ocorre no ambiente de produção equivalente.
+**Consequência.** O teste local verifica isolamento, contratos e recuperação da aplicação. Valide JWT, mTLS e falha de zona em um ambiente equivalente ao de produção.
