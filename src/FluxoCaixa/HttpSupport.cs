@@ -35,7 +35,7 @@ internal static class HttpSupport
         return await context.Request.ReadFromJsonAsync<T>(Json, context.RequestAborted) ?? throw RequestError.Invalid();
     }
 
-    internal static void Map(WebApplication app, string service, NpgsqlDataSource db, string table)
+    internal static void Map(WebApplication app, string service, NpgsqlDataSource db, string readinessSql)
     {
         Metrics.SuppressDefaultMetrics();
         app.UseRouting();
@@ -80,8 +80,13 @@ internal static class HttpSupport
         app.MapGet("/livez", () => new { status = "up", service });
         app.MapGet("/readyz", async (CancellationToken ct) =>
         {
-            await using var command = db.CreateCommand($"SELECT 1 FROM {table} LIMIT 0");
-            await command.ExecuteNonQueryAsync(ct);
+            await using var command = db.CreateCommand(readinessSql);
+            try { await command.ExecuteNonQueryAsync(ct); }
+            catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InsufficientPrivilege)
+            {
+                app.Logger.LogWarning("readiness_failed code={Code}", e.SqlState);
+                throw new RequestError(503, "STORAGE_UNAVAILABLE", "Armazenamento temporariamente indisponível.");
+            }
             return new { status = "ready", service };
         });
         app.MapMetrics();

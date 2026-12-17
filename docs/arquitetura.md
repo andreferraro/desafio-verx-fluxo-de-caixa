@@ -53,13 +53,17 @@ sequenceDiagram
     L-->>C: 201 com identificador
     W->>BD: Reserva item e libera locks antes da rede
     W->>R: Envia evento com ID estável
-    alt Consolidador indisponível ou resposta perdida
+    alt Consolidado indisponível
       W->>BD: Adia tentativa; evento permanece
     else Evento recebido
       R->>P: Deduplica na inbox e agrega em uma transação
       P-->>R: Commit concluído ou evento já processado
-      R-->>W: 204
-      W->>BD: Marca entrega confirmada
+      alt Confirmação recebida
+        R-->>W: 204
+        W->>BD: Marca entrega confirmada
+      else Confirmação perdida após o commit
+        W->>BD: Agenda nova tentativa com o mesmo ID
+      end
     end
 ```
 
@@ -95,7 +99,7 @@ flowchart TB
     report -->|"TLS"| cd
 ```
 
-- **Rede e disponibilidade.** VPC Link V2 liga API Gateway ao ALB interno. Os três processos escalam e são implantados de forma independente. Cada serviço Fargate começa com duas tarefas em zonas diferentes; dimensionamento depende de um teste de carga no alvo. Bancos RDS Multi-AZ separados em rede privada, com backup e restauração pontual. Regras de rede permitem acesso de Lançamentos e relay somente ao seu banco e de Consolidado somente ao seu.
+- **Rede e disponibilidade.** O API Gateway concentra a autorização pública e chega ao ALB interno pelo VPC Link V2. No Fargate, as APIs e o relay contínuo usam a mesma imagem e escalam separadamente. A AWS gerencia os servidores. Cada serviço Fargate começa com duas tarefas em zonas diferentes; dimensionamento depende de um teste de carga no alvo. Cada domínio usa um RDS Multi-AZ em rede privada para isolar falhas de banco e restaurar o Consolidado separadamente. Regras de rede permitem acesso de Lançamentos e relay somente ao seu banco e de Consolidado somente ao seu.
 - **Implantação.** Publique a imagem no ECR e promova para produção o mesmo digest aprovado em validação. Aplique alterações de schema compatíveis com a versão em uso e com a nova. O ECS troca as tarefas gradualmente. Habilite o circuit breaker com rollback para reverter uma implantação que falhe nas checagens de saúde. Após a troca, confira a gravação, a consulta e a drenagem da outbox. Ao mudar o contrato do evento, atualize o consumidor antes do produtor.
 - **Escala.** Aumente as réplicas se a API for o gargalo e o banco tiver margem de conexões. Limite o pool por tarefa. Use a idade do evento pendente mais antigo para dimensionar o relay, e a taxa de consultas e a latência para dimensionar o Consolidado. Meça o custo da consulta conforme o histórico crescer. A projeção por dia já evita recalcular cada lançamento; comece com leitura direta e reavalie cache externo com os resultados de carga.
 
@@ -114,8 +118,8 @@ Para implantar o alvo, substituir o autenticador de demonstração pelos validad
 
 | Sinal | Onde observar | O que fazer em caso de desvio |
 |---|---|---|
-| Disponibilidade e erros por rota | `/readyz` por banco local; histograma `http_request_duration_seconds` com rota, método e status em `/metrics`, via prometheus-net. No alvo, coleta privada, alarmes e painéis, incluindo respostas do gateway. | Use a prontidão para rotear tráfego por serviço. Se os erros subirem, compare a taxa por rota com a latência e a saúde do banco daquele serviço. |
-| Atraso de projeção | Logs `relay_batch` e contagem/idade do item pendente mais antigo no banco de Lançamentos. No alvo, alerte pela idade do evento pendente mais antigo. Ajuste o limite com o negócio. | Verificar destino e credenciais. Se o serviço estiver fora, o relay reprocessa após o retorno. Em rejeições persistentes, corrija o contrato e preserve os eventos aceitos. |
+| Disponibilidade e erros por rota | `/readyz` verifica acesso às tabelas usadas pelo serviço; histograma `http_request_duration_seconds` com rota, método e status em `/metrics`, via prometheus-net. No alvo, coleta privada, alarmes e painéis, incluindo respostas do gateway. | Use a prontidão para rotear tráfego por serviço. Se os erros subirem, compare a taxa por rota com a latência e a saúde do banco daquele serviço. |
+| Atraso de projeção | Logs `relay_batch` e consulta abaixo. No alvo, alerte quando a idade do item pendente mais antigo superar o limite de atraso acordado com o negócio. | Verifique o destino e as credenciais. Se o serviço estiver fora, o relay reprocessa após o retorno. Em rejeições persistentes, corrija o contrato e preserve os eventos aceitos. |
 | Capacidade e integridade | Tempo de consulta, conexões e armazenamento por banco. Logs estruturados sem tokens ou valores de lançamentos. No alvo, propagar IDs de correlação no gateway e nas chamadas privadas, revisar pendências antigas e comparar movimentos do ledger com projeção. | Se o saldo divergir, compare a projeção com os lançamentos do mesmo lojista e dia. |
 
 Consulta local de atraso na outbox:

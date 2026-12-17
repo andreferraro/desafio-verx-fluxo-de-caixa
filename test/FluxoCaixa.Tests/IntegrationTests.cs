@@ -164,6 +164,17 @@ public sealed class IntegrationTests : IAsyncLifetime
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
             http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
             await Wait(() => Ready(http, origin));
+            await Exec(consolidator, "ALTER TABLE daily_totals RENAME TO daily_totals_test_hidden");
+            try
+            {
+                using var unavailable = await http.GetAsync(origin + "/readyz");
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, unavailable.StatusCode);
+                using var error = JsonDocument.Parse(await unavailable.Content.ReadAsStringAsync());
+                Assert.Equal("STORAGE_UNAVAILABLE", error.RootElement.GetProperty("code").GetString());
+            }
+            finally { await Exec(consolidator, "ALTER TABLE daily_totals_test_hidden RENAME TO daily_totals"); }
+            Assert.True(await Ready(http, origin));
+
             async Task<JsonElement> Balance(string date)
             {
                 using var res = await http.GetAsync(origin + $"/v1/merchants/{merchant}/daily-balances/{date}");

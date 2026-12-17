@@ -42,8 +42,8 @@ docker compose -f compose.yaml -f test/compose.integration.yaml -p fluxo-caixa-i
 | RF-02 | Consulta por data, paginação e isolamento por lojista. |
 | RF-03 | Valores exatos, saldo em dia sem movimento, retroatividade e deduplicação concorrente. |
 | RNF-01 | Encerramento do processo HTTP do Consolidado durante novos registros, retorno com o saldo correto e reenvio após perda de resposta. A simulação de restauração repõe uma projeção antiga e confere o efeito do reenvio por ID e por saldo. |
-| RNF-02 | 1.000 consultas em 20 s, 0% de perda e p95 de 2,35 ms no ensaio local com k6 2.4.0. As 100 escritas foram aceitas; a projeção avançou durante a carga e convergiu para R$ 1.375,00. |
+| RNF-02 | 1.000 consultas em 20 s, 0% de perda e p95 de 2,48 ms no ensaio local com k6 2.4.0. As 100 escritas foram aceitas; a projeção avançou durante a carga e convergiu para R$ 1.375,00. |
 | RNF-03 | Autenticação e isolamento locais, incluindo a credencial interna. JWT e mTLS corporativos exigem validação no alvo. |
-| RNF-04 | Prontidão, métricas, reservas concorrentes e retomada de reserva expirada. |
+| RNF-04 | Prontidão com e sem a tabela de saldos, métricas e retomada de reservas do relay. |
 
 **Ambiente verificado:** SDK .NET 10.0.405 e PostgreSQL 17.12 nativo. Passaram 3 testes unitários e 8 de integração no xUnit, incluindo os cenários HTTP. O exemplo do README retornou R$ 75,00. O Compose passou na validação de configuração. A execução em contêineres e os testes na AWS seguem pendentes.
