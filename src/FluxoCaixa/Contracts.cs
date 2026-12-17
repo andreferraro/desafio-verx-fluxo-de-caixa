@@ -44,7 +44,7 @@ public static partial class Contract
     }
 
     public static Guid Id(string? id) =>
-        Guid.TryParseExact(id, "D", out var parsed) && id == parsed.ToString("D")
+        Guid.TryParseExact(id, "D", out var parsed)
             ? parsed : throw RequestError.Invalid();
 }
 
